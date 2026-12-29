@@ -2,7 +2,7 @@
 
 ## 0.2.0 (2026-12-29)
 
-- GitHub Action: `uses: karkiram05/trustgraph@v0.2.0` scans a repository in its own pipeline.
+- GitHub Action (`action.yml`): one step scans a repository in its own pipeline.
 - `--sarif` writes SARIF 2.1.0, so findings appear in GitHub code scanning at the exact file and line.
 - `--fail-on` turns the scan into a CI gate. Exit codes are now 0 (clean), 1 (blocking findings), 2 (bad input).
 - Every finding records the file it came from (`location` in the JSON output).

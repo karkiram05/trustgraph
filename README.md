@@ -46,7 +46,7 @@ cloud resource instead of just flagging the permission on its own.
 | ✅ | Full attack-path explanations and concrete remediation (`trustgraph explain`, `trustgraph fix`) |
 | ✅ | Evaluated against **all 188 workflow files of 12 public repositories**, pinned by commit and kept in the repo, with every intermediate table and an independent re-check of each finding (`docs/results.md`) |
 | ✅ | Hardened for scanning repos you don't trust: refuses to write output through symlinks, skips symlinks out of the target, strips terminal escape sequences from output, caps input file size |
-| ✅ | A GitHub Action (`uses: karkiram05/trustgraph@v0.2.0`) with a severity gate and SARIF output, so findings show up in GitHub code scanning |
+| ✅ | A GitHub Action (`uses: karkiram05/trustgraph@<sha>`) with a severity gate and SARIF output, so findings show up in GitHub code scanning |
 | ✅ | 69 pytest tests across parsers, rules, graph building, the detection engine, the CLI, SARIF output, and hostile-input handling |
 | ✅ | GitHub Actions CI: tests on Python 3.11 to 3.13, the action tested against both examples, a scan of this repo's own workflows, Bandit and pip-audit |
 | ✅ | Threat model of the tool itself (`docs/threat-model.md`) |
@@ -74,7 +74,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: karkiram05/trustgraph@v0.2.0
+      - uses: karkiram05/trustgraph@99d868f578cc3ef2baec94a8c555a5660b26235c  # v0.2.0
         with:
           fail-on: high          # critical, high, medium, low or none
       - uses: github/codeql-action/upload-sarif@v4
@@ -83,8 +83,9 @@ jobs:
           sarif_file: trustgraph.sarif
 ```
 
-Pin each action to a commit SHA rather than a tag in a real pipeline;
-TrustGraph will tell you which ones you missed. If you keep IAM trust
+TrustGraph is pinned to a commit above, the way it tells you to pin
+everything else. Pin `checkout` and `upload-sarif` the same way in a real
+pipeline; the scan will flag them until you do. If you keep IAM trust
 policies in the repo, put them in `trust-policies/*.json` and the scan
 links them to the workflows that can assume them.
 
