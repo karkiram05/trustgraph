@@ -28,6 +28,7 @@ class Finding:
     remediation: list[str] = field(default_factory=list)
     path: list[str] = field(default_factory=list)   # graph node ids, source ordered
     evidence: dict = field(default_factory=dict)     # raw facts backing the finding, for --json / audit
+    location: str = ""                               # file the finding is in
 
     def to_dict(self) -> dict:
         return {
@@ -42,4 +43,5 @@ class Finding:
             "remediation": self.remediation,
             "path": self.path,
             "evidence": self.evidence,
+            "location": self.location,
         }

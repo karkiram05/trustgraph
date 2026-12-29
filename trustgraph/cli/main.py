@@ -17,8 +17,16 @@ from trustgraph.graph.builder import (
 from trustgraph.parsers.github_actions import parse_workflow
 from trustgraph.parsers.iam_permissions import load_resource_catalog, parse_permission_policy
 from trustgraph.parsers.iam_trust import parse_trust_policy
+from trustgraph.report.sarif import to_sarif
 
 STATE_DIR = ".trustgraph"
+FAIL_LEVELS = ["critical", "high", "medium", "low", "none"]
+
+
+class InputError(click.ClickException):
+    """Bad input or unreadable files. Exit code 2, so 1 can mean findings."""
+
+    exit_code = 2
 
 # C0/C1 control characters, which covers ANSI escape sequences. Workflow
 # files from a scanned repo are attacker-controlled, and an action name or
@@ -112,16 +120,22 @@ def cli():
               help="JSON inventory of resource ARNs to check permission policies against "
                    "(default: known-resources.json in TARGET).")
 @click.option("--json", "json_out", type=click.Path(), default=None, help="Write findings as JSON to this path.")
-def scan(target, repo_name, extra_policies, resources, known_resources, json_out):
-    """Scan TARGET (a repo checkout) for workflow and trust-policy findings."""
+@click.option("--sarif", "sarif_out", type=click.Path(), default=None,
+              help="Write findings as SARIF 2.1.0 (for GitHub code scanning) to this path.")
+@click.option("--fail-on", type=click.Choice(FAIL_LEVELS, case_sensitive=False), default="none",
+              show_default=True, help="Exit with code 1 if any finding is at or above this severity.")
+def scan(target, repo_name, extra_policies, resources, known_resources, json_out, sarif_out, fail_on):
+    """Scan TARGET (a repo checkout) for workflow and trust-policy findings.
+
+    Exit codes: 0 no blocking findings, 1 findings at or above --fail-on, 2 bad input.
+    """
     target_path = Path(target)
 
     workflow_paths = _discover_workflows(target_path)
     policy_paths = list(_discover_trust_policies(target_path)) + [Path(p) for p in extra_policies]
 
     if not workflow_paths and not policy_paths:
-        _echo("No workflows (.github/workflows/*.yml) or trust-policies/*.json found.", err=True)
-        raise SystemExit(1)
+        raise InputError("No workflows (.github/workflows/*.yml) or trust-policies/*.json found.")
 
     try:
         workflows = [parse_workflow(p) for p in workflow_paths]
@@ -147,9 +161,9 @@ def scan(target, repo_name, extra_policies, resources, known_resources, json_out
     except (ValueError, OSError) as exc:
         # yaml.YAMLError and json.JSONDecodeError are ValueError/Exception
         # subclasses with readable messages; show them, not a traceback.
-        raise click.ClickException(_safe(exc)) from exc
+        raise InputError(_safe(exc)) from exc
     except Exception as exc:  # noqa: BLE001 -- e.g. yaml.YAMLError
-        raise click.ClickException(f"Could not parse input: {_safe(exc)}") from exc
+        raise InputError(f"Could not parse input: {_safe(exc)}") from exc
     findings = run_detections(workflows, trust_policies, graph, repo_name=repo_name)
 
     state_dir = _state_dir(target_path, create=True)
@@ -158,6 +172,8 @@ def scan(target, repo_name, extra_policies, resources, known_resources, json_out
 
     if json_out:
         Path(json_out).write_text(json.dumps([f.to_dict() for f in findings], indent=2))
+    if sarif_out:
+        Path(sarif_out).write_text(json.dumps(to_sarif(findings, target_path), indent=2))
 
     summary = f"Scanned {len(workflow_paths)} workflow(s), {len(policy_paths)} trust polic{'y' if len(policy_paths)==1 else 'ies'}"
     if perm_policy_paths:
@@ -180,6 +196,13 @@ def scan(target, repo_name, extra_policies, resources, known_resources, json_out
         _echo(f"[{f.severity.value}] {f.id}  {f.title}")
         _echo(f"    entry point: {f.entry_point}")
     _echo(f"\nRun `trustgraph explain <id>` for detail, `trustgraph fix <id>` for a suggested patch.")
+
+    if fail_on.lower() != "none":
+        threshold = Severity[fail_on.upper()].rank
+        blocking = [f for f in findings if f.severity.rank <= threshold]
+        if blocking:
+            _echo(f"\n{len(blocking)} finding(s) at or above {fail_on.upper()}.", err=True)
+            raise SystemExit(1)
 
 
 @cli.command()

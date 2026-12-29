@@ -1,0 +1,47 @@
+name: TrustGraph scan
+description: Find attack paths from GitHub Actions workflows into cloud roles (OIDC, token scopes, unpinned actions).
+author: Ram Karki
+branding:
+  icon: shield
+  color: blue
+
+inputs:
+  path:
+    description: Directory to scan (a repo checkout).
+    default: "."
+  repo-name:
+    description: Repository name used to match OIDC trust policies. Defaults to the current repository.
+    default: ""
+  fail-on:
+    description: Fail the step if any finding is at or above this severity (critical, high, medium, low, none).
+    default: high
+  sarif:
+    description: Where to write the SARIF report. Upload it with github/codeql-action/upload-sarif.
+    default: trustgraph.sarif
+
+outputs:
+  sarif:
+    description: Path of the SARIF report.
+    value: ${{ steps.scan.outputs.sarif }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install TrustGraph
+      shell: bash
+      run: |
+        python3 -m venv "$RUNNER_TEMP/trustgraph"
+        "$RUNNER_TEMP/trustgraph/bin/pip" install --quiet --constraint "$GITHUB_ACTION_PATH/requirements.txt" "$GITHUB_ACTION_PATH"
+
+    - name: Scan
+      id: scan
+      shell: bash
+      env:
+        SCAN_PATH: ${{ inputs.path }}
+        REPO_NAME: ${{ inputs.repo-name || github.repository }}
+        FAIL_ON: ${{ inputs.fail-on }}
+        SARIF: ${{ inputs.sarif }}
+      run: |
+        echo "sarif=$SARIF" >> "$GITHUB_OUTPUT"
+        "$RUNNER_TEMP/trustgraph/bin/trustgraph" scan "$SCAN_PATH" \
+          --repo-name "$REPO_NAME" --fail-on "$FAIL_ON" --sarif "$SARIF"

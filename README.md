@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/karkiram05/trustgraph/actions/workflows/ci.yml/badge.svg)](https://github.com/karkiram05/trustgraph/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](pyproject.toml)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](pyproject.toml)
 
 Attack-path analysis for CI/CD identity and cloud trust. It reads GitHub
 Actions workflows and, optionally, AWS IAM policies, builds a directed
@@ -46,11 +46,47 @@ cloud resource instead of just flagging the permission on its own.
 | ✅ | Full attack-path explanations and concrete remediation (`trustgraph explain`, `trustgraph fix`) |
 | ✅ | Evaluated against **all 188 workflow files of 12 public repositories**, pinned by commit and kept in the repo, with every intermediate table and an independent re-check of each finding (`docs/results.md`) |
 | ✅ | Hardened for scanning repos you don't trust: refuses to write output through symlinks, skips symlinks out of the target, strips terminal escape sequences from output, caps input file size |
-| ✅ | 60 pytest tests across parsers, rules, graph building, the detection engine, the CLI, and hostile-input handling |
-| ✅ | GitHub Actions CI: tests + Bandit + pip-audit |
+| ✅ | A GitHub Action (`uses: karkiram05/trustgraph@v0.2.0`) with a severity gate and SARIF output, so findings show up in GitHub code scanning |
+| ✅ | 69 pytest tests across parsers, rules, graph building, the detection engine, the CLI, SARIF output, and hostile-input handling |
+| ✅ | GitHub Actions CI: tests on Python 3.11 to 3.13, the action tested against both examples, a scan of this repo's own workflows, Bandit and pip-audit |
 | ✅ | Threat model of the tool itself (`docs/threat-model.md`) |
 | ⛔ | Live validation of a finding against a real environment -- this is Phase 1: static analysis only, zero credentials, zero API calls, zero side effects. Phase 2 (TrustLab, a disposable local lab that actually attempts a finding end-to-end) is planned but not built yet -- see the roadmap in `docs/architecture.md` |
 | ⛔ | Folding SCPs / permission boundaries / resource-based policies into the reachability check above -- each is a separate, harder problem; see `docs/architecture.md` |
+
+## Use it in your own repository
+
+Add this workflow as `.github/workflows/trustgraph.yml`. It fails the check
+on any HIGH or CRITICAL finding and puts every finding in the repo's
+**Security → Code scanning** tab, pointing at the exact line.
+
+```yaml
+name: TrustGraph
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: karkiram05/trustgraph@v0.2.0
+        with:
+          fail-on: high          # critical, high, medium, low or none
+      - uses: github/codeql-action/upload-sarif@v4
+        if: always()
+        with:
+          sarif_file: trustgraph.sarif
+```
+
+Pin each action to a commit SHA rather than a tag in a real pipeline;
+TrustGraph will tell you which ones you missed. If you keep IAM trust
+policies in the repo, put them in `trust-policies/*.json` and the scan
+links them to the workflows that can assume them.
 
 ## Try it with zero local setup (GitHub Codespaces)
 
@@ -64,7 +100,7 @@ smoke test -- no manual steps.
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 pip install -e .
 
 # Scan the deliberately-vulnerable example
@@ -89,6 +125,17 @@ it at any repo checkout:
 ```bash
 trustgraph scan /path/to/some/repo --repo-name org/repo
 ```
+
+Useful options:
+
+| Option | What it does |
+|---|---|
+| `--fail-on high` | Exit 1 if any finding is HIGH or worse (default `none`: report only) |
+| `--sarif out.sarif` | Write SARIF 2.1.0 for GitHub code scanning or any SARIF viewer |
+| `--json out.json` | Write the full findings, attack paths and evidence as JSON |
+
+Exit codes: `0` nothing at or above `--fail-on`, `1` blocking findings,
+`2` bad input (no workflows found, unreadable or oversized file).
 
 ## Example: before / after
 
@@ -202,10 +249,20 @@ sequencing and the specific gaps each phase closes.
 ## Development
 
 ```bash
-python -m pytest          # 60 tests
-bandit -r trustgraph -q   # static security analysis
-pip-audit -r requirements.txt   # dependency CVE scan (scoped to this project)
+pip install -r requirements-dev.txt && pip install -e .
+python -m pytest                     # 69 tests
+bandit -r trustgraph -q              # static security analysis
+pip-audit -r requirements.txt        # runtime dependencies, no exceptions
+pip-audit -r requirements-dev.txt --ignore-vuln GHSA-rr9w-vmjp-9cg9   # see ci.yml for why
 ```
+
+Runtime dependencies are pinned in `requirements.txt`; the GitHub Action
+installs with those pins as constraints. Test, audit and chart tools are in
+`requirements-dev.txt`.
+
+## Changelog
+
+See [`CHANGELOG.md`](CHANGELOG.md).
 
 ## License
 

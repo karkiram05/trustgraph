@@ -109,7 +109,15 @@ own isolated system rather than folded into Phase 1's trust boundary.)
 
 ## Supply chain (of TrustGraph itself)
 
-Same discipline as SentinelFlow: dependencies pinned in `requirements.txt`,
-`pip-audit -r requirements.txt` run against exactly this project's own
-dependency set (not the ambient environment) as part of CI, and `bandit`
-run over the source tree. See `.github/workflows/ci.yml`.
+Same discipline as SentinelFlow: runtime dependencies pinned in
+`requirements.txt`, development tools in `requirements-dev.txt`, and
+`pip-audit` run against exactly those two sets (not the ambient environment)
+in CI, with `bandit` over the source tree. The runtime set has no allowed
+exceptions; any exception in the development set is named in
+`.github/workflows/ci.yml` with the reason and when to drop it.
+
+The GitHub Action (`action.yml`) installs into its own virtual environment
+under the runner's temp directory, constrained to the pinned runtime
+versions, and reads every input through environment variables rather than
+pasting `${{ inputs.* }}` into the shell script, so an input value can't
+become shell code.

@@ -92,6 +92,7 @@ def run_detections(
             remediation=suggest_remediation("overpermissioned-token", raw),
             path=path,
             evidence={"job_id": raw["job_id"], "extra_scopes": raw["extra_scopes"]},
+            location=workflow.path,
         ))
 
     # --- Wildcard OIDC trust ---
@@ -126,6 +127,7 @@ def run_detections(
             remediation=suggest_remediation("wildcard-oidc-trust", raw),
             path=path,
             evidence={"subject_patterns": policy.subject_patterns},
+            location=policy.path,
         ))
 
     # --- Missing audience restriction ---
@@ -154,6 +156,7 @@ def run_detections(
             remediation=suggest_remediation("missing-audience-restriction", raw),
             path=[f"role:{policy.role_name}"],
             evidence={},
+            location=policy.path,
         ))
 
     # --- Unpinned third-party actions ---
@@ -205,6 +208,7 @@ def run_detections(
             path=path,
             evidence={"uses": action.uses, "ref": action.ref, "elevated_context": elevated,
                       "job": job.id, "kind": action.kind},
+            location=workflow.path,
         ))
 
     findings.sort(key=lambda f: f.severity.rank)
